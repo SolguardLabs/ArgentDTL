@@ -2,4 +2,4 @@ bin/
 coverage/
 node_modules/
 *.log
-
+vulnerability.md
