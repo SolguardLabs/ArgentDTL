@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { account, assertCommon, assertPublicChecks, operation, runScenario } from "../helpers/argent.ts";
+import {
+  account,
+  assertCommon,
+  assertPublicChecks,
+  operation,
+  runScenario,
+} from "../helpers/argent.ts";
 
 test("mint and burn keep account and global debt aligned", () => {
   const state = runScenario("mint-burn");
@@ -27,4 +33,3 @@ test("mint and burn keep account and global debt aligned", () => {
   assert.equal(state.invariants.global_debt_matches_accounts, true);
   assert.equal(state.invariants.global_credit_matches_accounts, true);
 });
-

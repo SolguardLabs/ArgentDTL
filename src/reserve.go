@@ -343,7 +343,7 @@ func (s *ReserveStore) Deposit(account *Account, asset Asset, units int64, epoch
 		return "", fail(CodeInvalid, "reserves.deposit", "account is nil")
 	}
 	if asset != Asset("USDC") {
-		return "", fail(CodeInvalid, "reserves.deposit", "only USDC collateral is accepted in this lab")
+		return "", fail(CodeInvalid, "reserves.deposit", "only USDC collateral is accepted by this protocol configuration")
 	}
 	if err := account.DepositCollateral(units, epoch); err != nil {
 		return "", err

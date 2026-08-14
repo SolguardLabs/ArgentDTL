@@ -1,15 +1,18 @@
 package argentdtl
 
 type Engine struct {
-	Policy      RiskPolicy      `json:"policy"`
-	Clock       EpochClock      `json:"clock"`
-	Accounts    *AccountStore   `json:"-"`
-	Reserves    *ReserveStore   `json:"-"`
-	Supply      *SupplyLedger   `json:"-"`
-	Ledger      *Ledger         `json:"-"`
-	Events      *EventLog       `json:"-"`
-	Oracle      *PriceOracle    `json:"-"`
-	Redemptions *RedemptionBook `json:"-"`
+	Policy      RiskPolicy            `json:"policy"`
+	Clock       EpochClock            `json:"clock"`
+	Accounts    *AccountStore         `json:"-"`
+	Reserves    *ReserveStore         `json:"-"`
+	Supply      *SupplyLedger         `json:"-"`
+	Ledger      *Ledger               `json:"-"`
+	Events      *EventLog             `json:"-"`
+	Oracle      *PriceOracle          `json:"-"`
+	Redemptions *RedemptionBook       `json:"-"`
+	Settlements *SettlementJournal    `json:"-"`
+	Checkpoints *CheckpointRegistry   `json:"-"`
+	Governance  *GovernanceController `json:"-"`
 }
 
 func NewEngine(policy RiskPolicy) (*Engine, error) {
@@ -17,6 +20,10 @@ func NewEngine(policy RiskPolicy) (*Engine, error) {
 		policy = DefaultPolicy()
 	}
 	if err := policy.Validate(); err != nil {
+		return nil, err
+	}
+	governance, err := NewGovernanceController(ActorID("admin:root"), ActorID("guardian:root"), 86_400, 172_800)
+	if err != nil {
 		return nil, err
 	}
 	engine := &Engine{
@@ -29,6 +36,9 @@ func NewEngine(policy RiskPolicy) (*Engine, error) {
 		Events:      NewEventLog(),
 		Oracle:      NewPriceOracle(),
 		Redemptions: NewRedemptionBook(),
+		Settlements: NewSettlementJournal(),
+		Checkpoints: NewCheckpointRegistry(),
+		Governance:  governance,
 	}
 	return engine, nil
 }
@@ -222,6 +232,15 @@ func (e *Engine) Validate() error {
 		return err
 	}
 	if err := e.Ledger.Validate(); err != nil {
+		return err
+	}
+	if err := e.Settlements.Validate(); err != nil {
+		return err
+	}
+	if err := e.Checkpoints.Validate(); err != nil {
+		return err
+	}
+	if err := e.Governance.Validate(); err != nil {
 		return err
 	}
 	return nil

@@ -1,14 +1,16 @@
 {
   "name": "argentdtl",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Go DTL credit issuance protocol with TypeScript integration tests.",
+  "description": "Argent DTL collateralized credit engine and operational client.",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/build.mjs && node --test \"tests/node/*.test.ts\"",
-    "ci": "node scripts/build.mjs && go test ./... && node --test \"tests/node/*.test.ts\"",
-    "loc": "node scripts/check-loc.mjs"
+    "ci": "bash scripts/ci.sh",
+    "loc": "node scripts/check-loc.mjs",
+    "format": "prettier --write \"**/*.{md,json,yml,yaml,ts,mjs}\"",
+    "format:check": "prettier --check \"**/*.{md,json,yml,yaml,ts,mjs}\""
   },
   "engines": {
     "node": ">=24"
@@ -17,4 +19,3 @@
     "prettier": "^3.8.3"
   }
 }
-

@@ -1,5 +1,15 @@
 bin/
 coverage/
+coverage.out
 node_modules/
 *.log
-vulnerability.md
+.env
+.env.*
+!.env.example
+dist/
+private/
+test/private/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
