@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { account, assertCommon, assertPublicChecks, operation, runScenario } from "../helpers/argent.ts";
+import {
+  account,
+  assertCommon,
+  assertPublicChecks,
+  operation,
+  runScenario,
+} from "../helpers/argent.ts";
 
 test("reserve locks and limit rejections preserve supply", () => {
   const state = runScenario("reserves-limits");
@@ -21,4 +27,3 @@ test("reserve locks and limit rejections preserve supply", () => {
   assert.equal(state.supply.debt_gap, 0);
   assert.equal(state.supply.credit_gap, 0);
 });
-

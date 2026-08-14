@@ -5,11 +5,11 @@ import { assertCommon, listScenarios, runCli, runScenario } from "../helpers/arg
 test("lists supported scenarios", () => {
   const scenarios = listScenarios();
   assert.deepEqual(scenarios, [
-    "audit-drift",
     "liquidation",
     "mint-burn",
     "redemption",
     "reserves-limits",
+    "risk-monitor",
   ]);
 });
 
@@ -25,4 +25,3 @@ test("scenario JSON exposes the public contract", () => {
   assert.ok(state.ledger.entries.length > 0);
   assert.ok(state.events.length > 0);
 });
-

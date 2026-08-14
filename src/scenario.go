@@ -8,7 +8,7 @@ func ScenarioNames() []string {
 		"reserves-limits",
 		"liquidation",
 		"redemption",
-		"audit-drift",
+		"risk-monitor",
 	}
 	sort.Strings(names)
 	return names
@@ -24,8 +24,8 @@ func RunScenario(name string) (ScenarioState, error) {
 		return scenarioLiquidation()
 	case "redemption":
 		return scenarioRedemption()
-	case "audit-drift":
-		return scenarioAuditDrift()
+	case "risk-monitor":
+		return scenarioRiskMonitor()
 	default:
 		return ScenarioState{}, fail(CodeNotFound, "scenario.run", "unknown scenario %s", name)
 	}
@@ -206,52 +206,59 @@ func scenarioRedemption() (ScenarioState, error) {
 	return engine.Snapshot("redemption", checks, ops, notes), nil
 }
 
-func scenarioAuditDrift() (ScenarioState, error) {
+func scenarioRiskMonitor() (ScenarioState, error) {
 	engine := MustNewEngine()
 	ops := []OperationRecord{}
-	notes := []string{"demonstrates a rejected burn that still mutates global debt and releases collateral"}
-	deposit, err := engine.DepositCollateral("attacker", 3_000, "attacker-vault")
+	notes := []string{"diversified issuance, stressed solvency, governance delay and chained reconciliation"}
+	funding, err := engine.FundProtocolReserve(5_000, "liquidity buffer")
 	if err != nil {
 		return ScenarioState{}, err
 	}
-	ops = append(ops, RecordOK("deposit", deposit))
-	mint, err := engine.Mint(MintRequest{AccountID: deposit.AccountID, Units: 1_000, Memo: "setup debt"})
+	ops = append(ops, RecordOK("fund-reserve", funding))
+	for _, owner := range []string{"atlas", "boreal", "cirrus"} {
+		deposit, depositErr := engine.DepositCollateral(owner, 4_000, owner+"-vault")
+		if depositErr != nil {
+			return ScenarioState{}, depositErr
+		}
+		ops = append(ops, RecordOK("deposit-"+owner, deposit))
+		mint, mintErr := engine.Mint(MintRequest{AccountID: deposit.AccountID, Units: 1_000, Memo: "diversified issuance"})
+		if mintErr != nil {
+			return ScenarioState{}, mintErr
+		}
+		ops = append(ops, RecordOK("mint-"+owner, mint))
+	}
+	now := engine.Now()
+	operation, err := engine.Governance.Schedule(ActorID("admin:root"), GovernanceCall{
+		Target:      "risk-policy",
+		Method:      "set-minimum-coverage",
+		PayloadHash: digestPayload(map[string]int64{"minimum_coverage_bps": 12_000}),
+		Description: "Quarterly coverage calibration",
+	}, now, now+86_400)
 	if err != nil {
 		return ScenarioState{}, err
 	}
-	ops = append(ops, RecordOK("mint", mint))
-	lock, err := engine.LockAdditionalCollateral(deposit.AccountID, 100, "small excess")
+	ops = append(ops, RecordOK("schedule-policy", operation))
+	engine.Advance(86_400)
+	executed, err := engine.Governance.Execute(ActorID("admin:root"), operation.ID, engine.Now())
 	if err != nil {
 		return ScenarioState{}, err
 	}
-	ops = append(ops, RecordOK("extra-lock", lock))
-	failed, err := engine.BurnCreditForCollateral(BurnRequest{
-		AccountID:        deposit.AccountID,
-		CreditUnits:      100,
-		ReleaseUnits:     130,
-		WithdrawReleased: false,
-		Memo:             "malicious over-release",
-	})
-	if err == nil {
-		return ScenarioState{}, fail(CodeConflict, "scenario.audit_drift", "expected over-release burn to fail")
-	}
-	ops = append(ops, RecordErr("failed-burn", err, failed))
-	withdraw, err := engine.WithdrawCollateral(deposit.AccountID, failed.Released)
+	ops = append(ops, RecordOK("execute-policy", executed))
+	assessment, err := engine.AssessRisk(DefaultStressAssumptions())
 	if err != nil {
 		return ScenarioState{}, err
 	}
-	ops = append(ops, RecordOK("withdraw-released", withdraw))
-	account, err := engine.Accounts.Get(deposit.AccountID)
-	if err != nil {
+	checkpoint := engine.Checkpoints.Capture(engine)
+	if err := engine.Checkpoints.VerifyCurrent(engine); err != nil {
 		return ScenarioState{}, err
 	}
 	checks := []ScenarioCheck{
-		Check("burn_rejected", failed.Status == "rejected", "burn returned an error"),
-		Check("wallet_not_burned", account.CreditBalance == 999, "attacker credit balance remains intact"),
-		Check("account_debt_not_reduced", account.Debt == 1_000, "account debt remains intact"),
-		Check("global_debt_reduced", engine.Supply.TotalDebt == 900, "global debt was reduced before failure"),
-		Check("collateral_withdrawn", withdraw.Units == 130, "released collateral can be withdrawn"),
-		Check("debt_drift_visible", engine.DebtDrift() == 100, "account debt exceeds global debt"),
+		Check("risk_core", assessment.Tier == RiskCore, "stressed balance sheet remains in the core tier"),
+		Check("coverage_buffer", assessment.CoverageBps >= 20_000, "stressed coverage remains above two hundred percent"),
+		Check("debt_diversified", assessment.DebtConcentrationBps <= 4_000, "largest account remains below concentration limit"),
+		Check("governance_executed", executed.Status == GovernanceExecuted, "scheduled policy operation executed after delay"),
+		Check("checkpoint_current", checkpoint.Root != "", "state reconciliation root was captured"),
+		Check("supply_reconciled", engine.Supply.TotalDebt == engine.Accounts.SumDebt(), "global and account debt reconcile"),
 	}
-	return engine.Snapshot("audit-drift", checks, ops, notes), nil
+	return engine.Snapshot("risk-monitor", checks, ops, notes), nil
 }

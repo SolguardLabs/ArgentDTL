@@ -52,7 +52,9 @@ type OperationRecord struct {
 }
 
 type ScenarioState struct {
-	Lab         string              `json:"lab"`
+	Protocol    string              `json:"protocol"`
+	Version     string              `json:"version"`
+	Schema      string              `json:"schema"`
 	Scenario    string              `json:"scenario"`
 	Clock       int64               `json:"clock"`
 	StateDigest string              `json:"state_digest"`
@@ -64,6 +66,10 @@ type ScenarioState struct {
 	Ledger      LedgerSnapshot      `json:"ledger"`
 	Events      []Event             `json:"events"`
 	Redemptions []RedemptionReceipt `json:"redemptions"`
+	Settlements []SettlementRecord  `json:"settlements"`
+	Checkpoints []StateCheckpoint   `json:"checkpoints"`
+	Governance  GovernanceSnapshot  `json:"governance"`
+	Risk        RiskAssessment      `json:"risk"`
 	Invariants  InvariantReport     `json:"invariants"`
 	Checks      []ScenarioCheck     `json:"checks"`
 	Operations  []OperationRecord   `json:"operations"`
@@ -162,8 +168,15 @@ func (e *Engine) Invariants() InvariantReport {
 }
 
 func (e *Engine) Snapshot(scenario string, checks []ScenarioCheck, operations []OperationRecord, notes []string) ScenarioState {
+	risk, err := e.AssessRisk(DefaultStressAssumptions())
+	if err != nil {
+		panic(err)
+	}
+	e.Checkpoints.Capture(e)
 	state := ScenarioState{
-		Lab:         "ArgentDTL",
+		Protocol:    ProtocolName,
+		Version:     Version,
+		Schema:      SchemaVersion,
 		Scenario:    scenario,
 		Clock:       e.Now(),
 		Policy:      e.Policy,
@@ -174,6 +187,10 @@ func (e *Engine) Snapshot(scenario string, checks []ScenarioCheck, operations []
 		Ledger:      e.Ledger.Snapshot(),
 		Events:      e.Events.All(),
 		Redemptions: e.Redemptions.List(),
+		Settlements: e.Settlements.List(),
+		Checkpoints: e.Checkpoints.List(),
+		Governance:  e.Governance.Snapshot(),
+		Risk:        risk,
 		Invariants:  e.Invariants(),
 		Checks:      checks,
 		Operations:  operations,

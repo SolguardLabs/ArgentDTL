@@ -21,11 +21,13 @@ function commandExists(command) {
   if (process.platform === "win32") {
     return run("where.exe", [command]).status === 0;
   }
-  return spawnSync("sh", ["-c", `command -v "${command.replaceAll('"', '\\"')}"`], {
-    cwd: root,
-    encoding: "utf8",
-    stdio: "pipe",
-  }).status === 0;
+  return (
+    spawnSync("sh", ["-c", `command -v "${command.replaceAll('"', '\\"')}"`], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: "pipe",
+    }).status === 0
+  );
 }
 
 if (!commandExists("go")) {
@@ -46,4 +48,3 @@ if (!existsSync(output)) {
 }
 
 console.log(output);
-

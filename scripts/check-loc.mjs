@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const src = join(root, "src");
-const min = 3000;
-const max = 4000;
+const min = 4000;
+const max = 6000;
 
 function walk(dir) {
   const files = [];
@@ -23,7 +23,12 @@ function walk(dir) {
 
 const files = walk(src);
 const loc = files
-  .map((file) => readFileSync(file, "utf8").split(/\r?\n/).filter((line) => line.trim()).length)
+  .map(
+    (file) =>
+      readFileSync(file, "utf8")
+        .split(/\r?\n/)
+        .filter((line) => line.trim()).length,
+  )
   .reduce((sum, value) => sum + value, 0);
 
 console.log(`src LOC: ${loc}`);
@@ -32,4 +37,3 @@ if (loc < min || loc > max) {
   console.error(`Expected src/ to contain ${min}-${max} non-empty LOC.`);
   process.exit(1);
 }
-

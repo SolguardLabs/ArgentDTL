@@ -21,6 +21,9 @@ func run(args []string) error {
 		return usage()
 	}
 	switch args[0] {
+	case "--version", "version":
+		fmt.Printf("%s %s\n", argentdtl.ProtocolName, argentdtl.Version)
+		return nil
 	case "--help", "-h", "help":
 		return usage()
 	case "--list", "list":
@@ -53,6 +56,27 @@ func run(args []string) error {
 			"notes":      state.Notes,
 		}
 		return writeJSON(payload, compact(args))
+	case "risk":
+		if len(args) < 2 {
+			return fmt.Errorf("risk scenario name required")
+		}
+		state, err := argentdtl.RunScenario(args[1])
+		if err != nil {
+			return err
+		}
+		return writeJSON(state.Risk, compact(args))
+	case "checkpoint":
+		if len(args) < 2 {
+			return fmt.Errorf("checkpoint scenario name required")
+		}
+		state, err := argentdtl.RunScenario(args[1])
+		if err != nil {
+			return err
+		}
+		if len(state.Checkpoints) == 0 {
+			return fmt.Errorf("scenario produced no checkpoint")
+		}
+		return writeJSON(state.Checkpoints[len(state.Checkpoints)-1], compact(args))
 	default:
 		if strings.TrimSpace(args[0]) != "" {
 			state, err := argentdtl.RunScenario(args[0])
@@ -87,8 +111,11 @@ func usage() error {
 	fmt.Println()
 	fmt.Println("Usage:")
 	fmt.Println("  argentdtl --list")
+	fmt.Println("  argentdtl --version")
 	fmt.Println("  argentdtl scenario <name> [--compact]")
 	fmt.Println("  argentdtl audit <name> [--compact]")
+	fmt.Println("  argentdtl risk <name> [--compact]")
+	fmt.Println("  argentdtl checkpoint <name> [--compact]")
 	fmt.Println()
 	fmt.Println("Scenarios:")
 	for _, name := range argentdtl.ScenarioNames() {

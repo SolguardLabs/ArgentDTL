@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { account, assertCommon, assertPublicChecks, operation, runScenario } from "../helpers/argent.ts";
+import {
+  account,
+  assertCommon,
+  assertPublicChecks,
+  operation,
+  runScenario,
+} from "../helpers/argent.ts";
 
 test("liquidation closes unhealthy account debt and captures penalty", () => {
   const state = runScenario("liquidation");
@@ -38,4 +44,3 @@ test("redemption burns wallet credit against protocol reserve", () => {
   assert.equal(state.supply.redemptions, 250);
   assert.equal(state.invariants.global_credit_matches_accounts, true);
 });
-

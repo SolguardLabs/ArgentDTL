@@ -9,6 +9,7 @@ type BurnRequest struct {
 }
 
 type BurnReceipt struct {
+	SettlementID       TxID           `json:"settlement_id"`
 	AccountID          AccountID      `json:"account_id"`
 	CreditUnits        int64          `json:"credit_units"`
 	RequestedRelease   int64          `json:"requested_release"`
@@ -73,13 +74,25 @@ func (e *Engine) BurnCreditForCollateral(request BurnRequest) (BurnReceipt, erro
 		receipt.Error = ErrorPayload(err)
 		return receipt, err
 	}
+	settlement := e.Settlements.Begin(
+		SettlementBurn,
+		account.ID,
+		request.CreditUnits,
+		request.ReleaseUnits,
+		epoch,
+	)
+	receipt.SettlementID = settlement.ID
 
 	if err := e.Supply.PreBurnGlobalDebt(request.CreditUnits); err != nil {
+		e.Settlements.Reject(settlement.ID, epoch, err, nil)
 		receipt.Status = "rejected"
 		receipt.Error = ErrorPayload(err)
 		return receipt, err
 	}
 	receipt.GlobalDebtAfter = e.Supply.TotalDebt
+	e.Settlements.Advance(settlement.ID, SettlementDebtReserved, epoch, request.CreditUnits, map[string]any{
+		"global_debt": e.Supply.TotalDebt,
+	})
 
 	released, releaseErr := e.Reserves.ReleaseForBurn(
 		account,
@@ -90,6 +103,7 @@ func (e *Engine) BurnCreditForCollateral(request BurnRequest) (BurnReceipt, erro
 	)
 	receipt.Released = released
 	if releaseErr != nil {
+		e.Settlements.Reject(settlement.ID, epoch, releaseErr, map[string]any{"released": released})
 		receipt.Status = "rejected"
 		receipt.AccountDebtAfter = account.Debt
 		receipt.CreditAfter = account.CreditBalance
@@ -104,26 +118,39 @@ func (e *Engine) BurnCreditForCollateral(request BurnRequest) (BurnReceipt, erro
 			With("error", releaseErr.Error()))
 		return receipt, releaseErr
 	}
+	e.Settlements.Advance(settlement.ID, SettlementReserveMoved, epoch, released, map[string]any{
+		"locked_collateral": account.CollateralLocked,
+	})
 
 	if err := account.DebitDTL(request.CreditUnits, epoch); err != nil {
+		e.Settlements.Reject(settlement.ID, epoch, err, nil)
 		receipt.Status = "rejected"
 		receipt.Error = ErrorPayload(err)
 		return receipt, err
 	}
 	if err := account.ReduceDebt(request.CreditUnits, epoch); err != nil {
+		e.Settlements.Reject(settlement.ID, epoch, err, nil)
 		receipt.Status = "rejected"
 		receipt.Error = ErrorPayload(err)
 		return receipt, err
 	}
+	e.Settlements.Advance(settlement.ID, SettlementAccountPosted, epoch, request.CreditUnits, map[string]any{
+		"account_debt": account.Debt,
+	})
 	if err := e.Supply.BurnWallet(request.CreditUnits); err != nil {
+		e.Settlements.Reject(settlement.ID, epoch, err, nil)
 		receipt.Status = "rejected"
 		receipt.Error = ErrorPayload(err)
 		return receipt, err
 	}
+	e.Settlements.Advance(settlement.ID, SettlementSupplyPosted, epoch, request.CreditUnits, map[string]any{
+		"global_credit": e.Supply.TotalCredit,
+	})
 	withdrawn := int64(0)
 	if request.WithdrawReleased {
 		withdrawn, err = e.Reserves.WithdrawFree(account, e.Policy.BaseCollateralAsset, released, epoch)
 		if err != nil {
+			e.Settlements.Reject(settlement.ID, epoch, err, map[string]any{"released": released})
 			receipt.Status = "rejected"
 			receipt.Error = ErrorPayload(err)
 			return receipt, err
@@ -140,6 +167,10 @@ func (e *Engine) BurnCreditForCollateral(request BurnRequest) (BurnReceipt, erro
 		With("released", released).
 		With("withdrawn", withdrawn).
 		With("global_debt", e.Supply.TotalDebt))
+	e.Settlements.Commit(settlement.ID, epoch, map[string]any{
+		"released":  released,
+		"withdrawn": withdrawn,
+	})
 	receipt.Status = "accepted"
 	receipt.Withdrawn = withdrawn
 	receipt.AccountDebtAfter = account.Debt

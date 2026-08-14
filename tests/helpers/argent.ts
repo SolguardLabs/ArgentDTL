@@ -5,10 +5,16 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-export const binary = join(root, "bin", process.platform === "win32" ? "argentdtl.exe" : "argentdtl");
+export const binary = join(
+  root,
+  "bin",
+  process.platform === "win32" ? "argentdtl.exe" : "argentdtl",
+);
 
 export type ScenarioState = {
-  lab: string;
+  protocol: string;
+  version: string;
+  schema: string;
   scenario: string;
   clock: number;
   state_digest: string;
@@ -20,6 +26,10 @@ export type ScenarioState = {
   ledger: Record<string, any>;
   events: Array<Record<string, any>>;
   redemptions: Array<Record<string, any>>;
+  settlements: Array<Record<string, any>>;
+  checkpoints: Array<Record<string, any>>;
+  governance: Record<string, any>;
+  risk: Record<string, any>;
   invariants: Record<string, any>;
   checks: ScenarioCheck[];
   operations: OperationRecord[];
@@ -83,7 +93,9 @@ export function ensureBuilt(): void {
     stdio: "pipe",
   });
   if (result.status !== 0) {
-    throw new Error(["build failed", result.stdout.trim(), result.stderr.trim()].filter(Boolean).join("\n"));
+    throw new Error(
+      ["build failed", result.stdout.trim(), result.stderr.trim()].filter(Boolean).join("\n"),
+    );
   }
 }
 
@@ -135,7 +147,9 @@ export function assertDigest(value: string): void {
 }
 
 export function assertCommon(state: ScenarioState, scenario: string): void {
-  assert.equal(state.lab, "ArgentDTL");
+  assert.equal(state.protocol, "ArgentDTL");
+  assert.equal(state.version, "1.0.0");
+  assert.equal(state.schema, "argent.snapshot.v1");
   assert.equal(state.scenario, scenario);
   assertDigest(state.state_digest);
   assert.ok(state.clock > 0);
@@ -146,6 +160,9 @@ export function assertCommon(state: ScenarioState, scenario: string): void {
   assert.ok(state.reserves.length >= 1);
   assert.ok(Array.isArray(state.events));
   assert.ok(Array.isArray(state.operations));
+  assert.ok(state.checkpoints.length >= 1);
+  assert.ok(Array.isArray(state.settlements));
+  assert.equal(typeof state.risk.digest, "string");
   assert.equal(state.invariants.policy_valid, true);
   assert.equal(state.invariants.account_fields_non_negative, true);
   assert.equal(state.invariants.reserve_fields_non_negative, true);
@@ -158,4 +175,3 @@ export function assertPublicChecks(state: ScenarioState): void {
     assert.equal(item.ok, true, `${item.name}: ${item.detail}`);
   }
 }
-
